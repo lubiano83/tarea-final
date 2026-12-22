@@ -1,2 +1,2 @@
 NAME                     READY   UP-TO-DATE   AVAILABLE   AGE
-app-jose-pablo-lubiano   2/2     2            2           7m52s
+app-jose-pablo-lubiano   2/2     2            2           60m

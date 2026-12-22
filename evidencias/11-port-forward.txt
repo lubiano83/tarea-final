@@ -1,0 +1,10 @@
+Transcripción parcial de la terminal durante la prueba manual previa al despliegue de Jenkins.
+
+$ kubectl port-forward svc/svc-jose-pablo-lubiano 8080:80 -n ns-jose-pablo-lubiano
+Forwarding from 127.0.0.1:8080 -> 3000
+Forwarding from [::1]:8080 -> 3000
+Handling connection for 8080
+Handling connection for 8080
+Handling connection for 8080
+
+El túnel anterior perdió la conexión al reemplazarse el pod. Se volvió a abrir para comprobar el endpoint después del despliegue. La respuesta final está en 10-curl.txt.

@@ -1,99 +1,118 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Laboratorio 3 · Despliegue CI/CD en Kubernetes
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+**José Pablo Lubiano** · Universidad de Chile · Docker y Gestión de Contenedores
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+La aplicación NestJS expone `GET /lab` para comprobar que Kubernetes inyecta las variables de entorno del contenedor. Jenkins ejecuta las pruebas, publica la imagen en Docker Hub y actualiza las dos réplicas del Deployment.
 
-## Description
+**Resultado de la ejecución documentada** · [Jenkins](pipeline.log) terminó con `Finished: SUCCESS` para el commit `6fac4ec`. Pasaron las cinco pruebas unitarias, se completó el despliegue y los [dos pods](evidencias/03-pods.txt) quedaron en estado `Running`, con cero reinicios.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## 1. Reproducir el despliegue local
 
-## Project setup
+Desde la raíz de `lab3`, con Docker Desktop, Kubernetes habilitado, `kubectl` y `curl`, comprobar el contexto local. El clúster usado fue `docker-desktop`. Para probar la imagen publicada basta con tener acceso de lectura a Docker Hub.
 
 ```bash
-$ pnpm install
+kubectl config current-context
+kubectl cluster-info
+kubectl get nodes
+kubectl apply -f entrega.yaml
+kubectl rollout status deployment/app-jose-pablo-lubiano -n ns-jose-pablo-lubiano --timeout=180s
+kubectl get pods,svc -n ns-jose-pablo-lubiano
 ```
 
-## Compile and run the project
+[entrega.yaml](entrega.yaml) crea los siguientes recursos.
+
+| Recurso | Nombre | Función |
+|---|---|---|
+| Namespace | `ns-jose-pablo-lubiano` | Agrupa los recursos de la aplicación |
+| ConfigMap | `config-jose-pablo-lubiano` | Define `AMBIENTE` |
+| Secret | `secret-jose-pablo-lubiano` | Define una `API_KEY` ficticia |
+| Deployment | `app-jose-pablo-lubiano` | Mantiene dos réplicas e inyecta las variables mediante `envFrom` |
+| Service | `svc-jose-pablo-lubiano` | Dirige el tráfico del puerto 80 al 3000 de los pods por la etiqueta `app` |
+
+### Probar el endpoint
+
+En la primera terminal, dejar el siguiente proceso activo.
 
 ```bash
-# development
-$ pnpm run start
-
-# watch mode
-$ pnpm run start:dev
-
-# production mode
-$ pnpm run start:prod
+kubectl port-forward svc/svc-jose-pablo-lubiano 8080:80 -n ns-jose-pablo-lubiano
 ```
 
-## Run tests
+En una segunda terminal, ejecutar la consulta.
 
 ```bash
-# unit tests
-$ pnpm run test
-
-# e2e tests
-$ pnpm run test:e2e
-
-# test coverage
-$ pnpm run test:cov
+curl http://localhost:8080/lab
 ```
 
-## Deployment
+[Respuesta obtenida](evidencias/10-curl.txt)
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+```json
+{"AMBIENTE":"desarrollo","API_KEY":"prueba123"}
+```
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+La ruta y la evidencia de `printenv` muestran la clave de prueba. Usar solo datos ficticios. Si el despliegue reemplaza el pod al que estaba conectado el túnel, volver a iniciar el `port-forward`. Para cerrarlo, pulsar Ctrl+C.
+
+## 2. Construir y publicar la imagen
+
+El [Dockerfile](Dockerfile) usa Node.js 24 Alpine en tres etapas. La primera compila la aplicación con pnpm, la segunda instala las dependencias de producción y la tercera ejecuta `node dist/main.js` con el usuario `node`.
+
+| Registro | Imagen publicada | Método |
+|---|---|---|
+| [Docker Hub](https://hub.docker.com/r/lubiano83/tarea-final/tags) | `lubiano83/tarea-final:jose-pablo-lubiano` | BuildKit desde Jenkins |
+| [GitHub Container Registry](https://github.com/users/lubiano83/packages/container/package/tarea-final) | `ghcr.io/lubiano83/tarea-final:jose-pablo-lubiano` | Publicación manual |
+
+Para repetir la publicación se necesitan permisos de escritura en ambos registros. Si se usa otra cuenta, adaptar también las referencias en el Deployment y el Jenkinsfile.
 
 ```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+docker build -t lubiano83/tarea-final:jose-pablo-lubiano .
+docker login
+docker push lubiano83/tarea-final:jose-pablo-lubiano
+docker tag lubiano83/tarea-final:jose-pablo-lubiano ghcr.io/lubiano83/tarea-final:jose-pablo-lubiano
+docker login ghcr.io -u lubiano83
+docker push ghcr.io/lubiano83/tarea-final:jose-pablo-lubiano
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+El Deployment usa el tag personalizado de Docker Hub. Las ejecuciones posteriores del pipeline actualizan únicamente ese registro. Para sincronizar GHCR se debe volver a etiquetar y publicar la imagen correspondiente.
 
-## Resources
+## 3. Ejecutar el pipeline de Jenkins
 
-Check out a few resources that may come in handy when working with NestJS:
+El entorno de clases tiene Jenkins instalado en el namespace `jenkins`, con los plugins Kubernetes, Pipeline y Git. La dirección local es [jenkins.local](http://jenkins.local/). El controlador debe poder crear pods de agentes en ese namespace.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+1. Crear primero los recursos de la sección 1. El pipeline actualiza un Deployment existente.
+2. Verificar que existan la cuenta de servicio `jenkins` y el Secret `regcred-dh` de tipo `kubernetes.io/dockerconfigjson` con permisos de publicación en Docker Hub. El Secret se reutiliza del entorno de clases y se monta como archivo de solo lectura en BuildKit.
+3. Aplicar [rbac.yaml](rbac.yaml) desde una cuenta administradora del laboratorio y verificar el permiso de actualización.
 
-## Support
+```bash
+kubectl get serviceaccount jenkins -n jenkins
+kubectl get secret regcred-dh -n jenkins
+kubectl apply -f rbac.yaml
+kubectl auth can-i patch deployments --as=system:serviceaccount:jenkins:jenkins -n ns-jose-pablo-lubiano
+```
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+El resultado esperado de la última consulta es `yes`. El RoleBinding enlaza esa cuenta con el Role `dev-jose-pablo-lubiano` en el namespace de la aplicación.
 
-## Stay in touch
+4. Configurar una tarea **Multibranch Pipeline** llamada `tarea-final`, con Git como fuente, el [repositorio del proyecto](https://github.com/lubiano83/tarea-final.git), la rama `main` y la ruta `Jenkinsfile`. Si el repositorio requiere autenticación, seleccionar una credencial de lectura en Jenkins.
+5. Escanear las ramas y abrir la salida de consola de la ejecución de `main`. Si el commit ya se procesó, ejecutar la rama manualmente.
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+Jenkins lee [agent.yaml](agent.yaml) y crea un pod temporal con los tres contenedores de trabajo y el agente de conexión `jnlp`. Jenkins administra este pod directamente.
 
-## License
+| Etapa del [Jenkinsfile](Jenkinsfile) | Contenedor | Operación |
+|---|---|---|
+| `install` | `node-tool` | Activa Corepack e instala dependencias respetando el lockfile |
+| `test` | `node-tool` | Ejecuta ESLint y Jest |
+| `build` | `node-tool` | Compila NestJS con `pnpm build` |
+| `push` | `buildkit` | Construye la imagen desde el Dockerfile y publica en Docker Hub |
+| `deploy` | `kubectl-tool` | Actualiza la referencia de imagen, reinicia el Deployment y espera hasta 180 segundos |
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
-# tarea-final
+Como la etiqueta se reutiliza, `kubectl rollout restart` fuerza la renovación de los pods. Con `imagePullPolicy: Always`, Kubernetes consulta el registro al iniciar cada contenedor. Tras el despliegue, repetir la prueba de la sección 1.
+
+## 4. Evidencias
+
+| Verificación | Archivos |
+|---|---|
+| Clúster local | [Cluster info](evidencias/01-cluster-info.txt) · [Nodos](evidencias/02-nodes.txt) |
+| Aplicación | [Pods](evidencias/03-pods.txt) · [Deployment](evidencias/04-deployment.txt) · [Service](evidencias/05-service.txt) |
+| Configuración | [Logs](evidencias/06-logs.txt) · [Variables](evidencias/07-printenv.txt) · [ConfigMap](evidencias/08-configmap.txt) · [Secret](evidencias/09-secret.txt) |
+| Acceso local | [Port-forward](evidencias/11-port-forward.txt) · [Respuesta de curl](evidencias/10-curl.txt) |
+| Automatización | [Log completo del pipeline](pipeline.log) |
+
+Las evidencias se recopilaron durante la prueba manual y después de ejecutar Jenkins. Los nombres de los pods cambian con cada despliegue.
