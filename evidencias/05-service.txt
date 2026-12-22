@@ -1,0 +1,2 @@
+NAME                     TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE
+svc-jose-pablo-lubiano   ClusterIP   10.96.34.145   <none>        80/TCP    7m2s

@@ -1,0 +1,3 @@
+NAME                                      READY   STATUS    RESTARTS   AGE
+app-jose-pablo-lubiano-6b756c54b5-sq8q8   1/1     Running   0          7m51s
+app-jose-pablo-lubiano-6b756c54b5-wzvfl   1/1     Running   0          7m51s

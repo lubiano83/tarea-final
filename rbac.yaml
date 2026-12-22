@@ -1,0 +1,23 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dev-jose-pablo-lubiano
+  namespace: ns-jose-pablo-lubiano
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dev-binding-jose-pablo-lubiano
+  namespace: ns-jose-pablo-lubiano
+subjects:
+  - kind: ServiceAccount
+    name: jenkins
+    namespace: jenkins
+roleRef:
+  kind: Role
+  name: dev-jose-pablo-lubiano
+  apiGroup: rbac.authorization.k8s.io

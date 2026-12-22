@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ns-jose-pablo-lubiano
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-jose-pablo-lubiano
+  namespace: ns-jose-pablo-lubiano
+data:
+  AMBIENTE: "desarrollo"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: secret-jose-pablo-lubiano
+  namespace: ns-jose-pablo-lubiano
+type: Opaque
+stringData:
+  API_KEY: "prueba123"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-jose-pablo-lubiano
+  namespace: ns-jose-pablo-lubiano
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: app-jose-pablo-lubiano
+  template:
+    metadata:
+      labels:
+        app: app-jose-pablo-lubiano
+    spec:
+      containers:
+        - name: tarea-final
+          image: lubiano83/tarea-final:jose-pablo-lubiano
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: config-jose-pablo-lubiano
+            - secretRef:
+                name: secret-jose-pablo-lubiano
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-jose-pablo-lubiano
+  namespace: ns-jose-pablo-lubiano
+spec:
+  type: ClusterIP
+  selector:
+    app: app-jose-pablo-lubiano
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 3000
