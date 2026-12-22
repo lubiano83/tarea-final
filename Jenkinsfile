@@ -44,16 +44,14 @@ pipeline {
         stage('push') {
             steps {
                 container('buildkit') {
-                    sh 'buildctl-daemonless.sh -v'
-
                     sh '''
-                        export DOCKER_CONFIG=/docker-config/registries
+                        export DOCKER_CONFIG=/docker-config/dockerhub
 
                         buildctl-daemonless.sh build \
                         --frontend dockerfile.v0 \
                         --local context=. \
                         --local dockerfile=. \
-                        --output "type=image,\\"name=${DH_REPO}:${IMAGE_TAG},${DH_REPO}:${APP_VERSION},${GH_REPO}:${IMAGE_TAG},${GH_REPO}:${APP_VERSION}\\",push=true"
+                        --output type=image,name=${DH_REPO}:${IMAGE_TAG},push=true
                     '''
                 }
             }
