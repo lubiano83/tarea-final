@@ -21,7 +21,7 @@ spec:
           mountPath: /docker-config/dockerhub
           readOnly: true
     - name: kubectl-tool
-      image: rancher/kubectl:v1.36.1
+      image: alpine/k8s:1.36.1
       command:
         - cat
       tty: true
