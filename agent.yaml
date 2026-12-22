@@ -2,31 +2,6 @@ apiVersion: v1
 kind: Pod
 spec:
   serviceAccountName: jenkins
-
-  containers:
-    - name: buildkit
-      image: moby/buildkit:rootless
-      command:
-        - cat
-      tty: true
-
-      volumeMounts:
-        - name: docker-config
-          mountPath: /docker-config/dockerhub
-          readOnly: true
-
-  volumes:
-    - name: docker-config
-      secret:
-        secretName: regcred-dh
-        items:
-          - key: .dockerconfigjson
-            path: config.json
----
-apiVersion: v1
-kind: Pod
-spec:
-  serviceAccountName: jenkins
   containers:
     - name: node-tool
       image: node:24-alpine
